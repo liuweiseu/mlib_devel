@@ -20,22 +20,28 @@
 %                                                                             %
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
+% Disable link
+set_param(gcb, 'LinkStatus', 'inactive');
+
 % We need to rename the gateway blocks in the yellow block
 % so that they respect the heirarchical naming conventions
 % required by the toolflow
+
+gwi_name = 'Gateway In Block';
+gwo_name = 'Gateway Out Block';
 
 % find all the gateway in/out blocks
 gateway_outs = find_system(gcb, ...
         'searchdepth', 1, ...
         'FollowLinks', 'on', ...
         'lookundermasks', 'all', ...
-        'masktype','Xilinx Gateway Out Block'); 
+        'masktype', gwo_name);
 
 gateway_ins = find_system(gcb, ...
         'searchdepth', 1, ...
         'FollowLinks', 'on', ...
         'lookundermasks', 'all', ...
-        'masktype','Xilinx Gateway In Block');
+        'masktype', gwi_name);
 % set number of bits for the Convert block    
 convert_blkHandle = getSimulinkBlockHandle([gcb, '/Convert']);
 set_param(convert_blkHandle, 'n_bits', num2str(bitwidth));

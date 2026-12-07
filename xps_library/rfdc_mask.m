@@ -26,7 +26,7 @@ function [] = rfdc_mask(gcb,force)
   [gen, adc_tile_arch, dac_tile_arch, adc_num_tile, dac_num_tile, fs_max, fs_min] = get_rfsoc_properties(gcb);
 
   adcbits = 16;
-  gw_arith_type = 'Signed';
+  gw_arith_type = 'Unsigned';
   gw_bin_pt = 0;
 
   % gateway name for the block
@@ -78,7 +78,10 @@ function [] = rfdc_mask(gcb,force)
     return
   end
 
-  % check which slices in a tile are enabeld: 1 is 'enabled', 0 is disabled `slices` 
+  % check which slices in a tile are enabeld: 1 is 'enabled', 0 is disabled `slices`
+  % also take note of their data mode for drawing updates (state comparison below)
+  adc_data_mode = cell(adc_num_tile,num_adc_slices);
+  dac_data_mode = cell(dac_num_tile,num_dac_slices);
   for t = 224:lastTile
     % check adc slices
     if t < 228
@@ -86,6 +89,7 @@ function [] = rfdc_mask(gcb,force)
         if chk_mask_param(msk, ['t', num2str(t), '_', adc_prefix, '_adc', num2str(a), '_enable'], 'on')
           adc_slices(t-223, a+1) = 1;
         end
+        adc_data_mode{t-223, a+1} = get_param(gcb, ['t', num2str(t), '_', adc_prefix, '_adc', num2str(a), '_digital_output']);
       end
       % enforce that a slice is enabled if the tile is
       if (tiles(t-223) == 1) && (max(adc_slices(t-223,:)) == 0)
@@ -98,6 +102,7 @@ function [] = rfdc_mask(gcb,force)
         if chk_mask_param(msk, ['t', num2str(t), '_', dac_prefix, '_dac', num2str(d), '_enable'], 'on')
           dac_slices(t-227, d+1) = 1;
         end
+        dac_data_mode{t-227, d+1} = get_param(gcb, ['t', num2str(t), '_', dac_prefix,'_dac', num2str(a), '_analog_output']);
       end
       % enforce that a slice is enabled if the tile is
       if (tiles(t-223) == 1) && (max(dac_slices(t-227,:)) == 0)
@@ -107,8 +112,31 @@ function [] = rfdc_mask(gcb,force)
     end % t < 228
   end % t = 224:lastTile
 
+  % get ADC and DAC MTS selection
+  mts_adc = zeros(adc_num_tile,1);
+  for t = 224:227
+    mts_adc(t-223) = chk_mask_param(msk, ['t',num2str(t),'_enable_mts'], 'on');
+  end
+  mts_adc_enabled = mts_adc(1);
+
+  mts_dac = zeros(dac_num_tile,1);
+  for t = 228:lastTile
+    mts_dac(t-227) = chk_mask_param(msk, ['t',num2str(t),'_enable_mts'], 'on');
+  end
+  mts_dac_enabled = mts_dac(1);
+
+  % get Real-time status port selection
+  if chk_param(gcb, 'ADCRTS', 'on')
+    rts_ports = 1;
+  else
+    rts_ports = 0;
+  end
+
   % check if the mask state has changed
-  if ~same_state(gcb,'Tiles',tiles,'ADCSlices',adc_slices,'DACSlices',dac_slices,'ADCTileArch',adc_tile_arch,'DACTileArch',dac_tile_arch,'ModelName',base_gw_name) || force
+  if ~same_state(gcb, 'DACEnableMTS', mts_dac_enabled, 'ADCEnableMTS', mts_adc_enabled, 'RTSPorts', rts_ports, ...
+                      'Tiles',tiles,'ADCSlices',adc_slices,'DACSlices',dac_slices,'ADCTileArch',adc_tile_arch, ...
+                      'DACTileArch',dac_tile_arch,'ADCDigitalData',adc_data_mode,'DACAnalogData', dac_data_mode, ...
+                      'ModelName',base_gw_name) || force
     for tile = 224:231
       QTConf = msk.getDialogControl(sprintf('t%d_QuadTileConfig', tile));
       DTConf = msk.getDialogControl(sprintf('t%d_DualTileConfig', tile));
@@ -148,20 +176,12 @@ function [] = rfdc_mask(gcb,force)
     end
 
     % validate MTS for adc tiles
-    mts_adc = zeros(adc_num_tile,1);
-    for t = 224:227
-      mts_adc(t-223) = chk_mask_param(msk, ['t',num2str(t),'_enable_mts'], 'on');
-    end
     if (mts_adc(1) && ~tiles(1))
       error('Tile 224 must be enabled with Multi-Tile Synchronization on when using MTS on ADC tiles');
       return
     end
 
     % validate MTS for dac tile
-    mts_dac = zeros(dac_num_tile,1);
-    for t = 228:lastTile
-      mts_dac(t-227) = chk_mask_param(msk, ['t',num2str(t),'_enable_mts'], 'on');
-    end
     if (mts_dac(1) && ~tiles(5))
       error('Tile 228 must be enabled with Multi-Tile Synchronization on when using MTS on DAC tiles');
       return
@@ -170,6 +190,7 @@ function [] = rfdc_mask(gcb,force)
     % initial position offsets for drawing
     xpos = 0;
     ypos = 40;
+    ypos_rts = 40;
     port_num = 1;
 
     % trim lines to begin to reuse or delete blocks
@@ -230,10 +251,15 @@ function [] = rfdc_mask(gcb,force)
               end
             end % strcmp(adc_tile_arc, 'qaud')
           end
-          dec_interp_opts(gcb, t, a)
+          dec_interp_opts(gcb, t, a);
         end % a = adcs
       end
     end % t = tiles
+
+    if rts_ports
+      % rts ports ground the simulation inputs; do not update the global `port_num` to not have ghost input ports
+      add_rts_ports(gcb, gen, mts_adc_enabled, adc_tile_arch, num_adc_slices, tiles, adc_slices, port_num);
+    end
 
     % update DAC tiles
     for t = 228:lastTile
@@ -276,18 +302,13 @@ function [] = rfdc_mask(gcb,force)
     rfdc_system_clocking_config(gcb);
 
     % save state to compare against on next call to the mask
-    save_state(gcb,'Tiles',tiles,'ADCSlices',adc_slices,'DACSlices',dac_slices,'ADCTileArch',adc_tile_arch,'DACTileArch',dac_tile_arch,'ModelName',base_gw_name);
+    save_state(gcb,'DACEnableMTS', mts_dac_enabled, 'ADCEnableMTS', mts_adc_enabled,'RTSPorts',rts_ports,...
+                    'Tiles',tiles,'ADCSlices',adc_slices,'DACSlices',dac_slices,'ADCTileArch',adc_tile_arch,...
+                    'DACTileArch',dac_tile_arch,'ModelName',base_gw_name);
 
     % delete interfaces for disabled tiles
     clean_blocks(gcb);
   end % ~same_state
-
-  % axis_clk_valid = validate_tile_clocking(gcb);
-  % if ~axis_clk_valid
-  %   error(['Current ADC configuration results in inconsistent axi-stream (system) clocking ',...
-  %          'between adc slices within a tile. Make sure data settings configuration results ',...
-  %          'in a consistent required axi-stream (system) clock across all slices.']);
-  % end
 
 end % function rfdc_mask
 

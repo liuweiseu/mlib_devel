@@ -21,8 +21,8 @@
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 function [] = gen_block_file(compile_dir, output_fname, sys)
-% Output the parameters of all xps-tagged blocks to the text file "peripherals.txt"
-% so that they can be parsed by the reset of the toolflow
+% Output the parameters of all xps-tagged blocks to the text file
+% "peripherals.txt" so that they can be parsed by the rest of the toolflow
 
 %if no system name is supplied, use gcs
 if nargin > 2
@@ -57,11 +57,13 @@ xps_xsg_blks    = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', '
 %     set_param(xps_blks{n}, fields{1}, val)
 % end 
 
+gwi_name = 'Gateway In Block';
+gwo_name = 'Gateway Out Block';
 
 sysgen_blk      = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all', 'SearchDepth', 1,   'Tag', 'genX');
 casper_blks     = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all', 'RegExp', 'on',      'Tag', '^casper:');
-gateway_ins     = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all',     'MaskType', 'Xilinx Gateway In Block');
-gateway_outs    = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all',     'MaskType', 'Xilinx Gateway Out Block');
+gateway_ins     = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all',     'MaskType', gwi_name);
+gateway_outs    = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all',     'MaskType', gwo_name);
 disregards      = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all',                    'Tag', 'discardX');
 
 % parents of disregard blocks -- i.e., blocks we should ignore
@@ -69,7 +71,6 @@ dummy_parents = {};
 for ctr = 1 : numel(disregards)
     dummy_parents{ctr} = get_param(disregards{ctr}, 'Parent');
 end
-
 
 % check for improper xps or casper block names
 for ctr = 1 : numel(xps_blks)
@@ -94,7 +95,7 @@ else
 end
 
 % comb for gateway in blocks that aren't part of a yellow block
-gateways_blk = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all', 'masktype', 'Xilinx Gateway In Block');
+gateways_blk = find_system(this_sys, 'FollowLinks', 'on', 'LookUnderMasks', 'all', 'masktype', gwi_name);
 for i = 1:length(gateways_blk)
     found_xps_tag = 0;
     parent = get_param(gateways_blk(i), 'parent');

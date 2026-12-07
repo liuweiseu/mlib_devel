@@ -18,17 +18,6 @@ if exist(builddir, 'dir') ~= 7
     mkdir(modeldir, modelname);
 end
 
-disp('Checking Mezzanine block sites');
-hmc_blks = find_system(gcs, 'SearchDepth', 10, 'LookUnderMasks', 'all', 'Tag', 'xps:hmc');
-mez_sites = get_param(hmc_blks, 'mez');
-if length(mez_sites) ~= length(unique(mez_sites))
-    sitestr = '';
-    for ctr = 1 : length(mez_sites)
-        sitestr = sprintf('%s\n\t%s - %s', sitestr, hmc_blks{ctr}, mez_sites{ctr});
-    end
-    error('ERROR: Mezzanine blocks set to use same sites:\n%s', sitestr);
-end
-
 disp('Updating diagram');
 set_param(sys, 'SimulationCommand', 'update');
 
@@ -56,20 +45,22 @@ jasper_python = [getenv('MLIB_DEVEL_PATH') '/jasper_library/exec_flow.py'];
 % 5) backend compile (the user should launch this afterwards from outside
 % matlab)
 
+% Vivado/MC sets PYTHONPATH and PYTHONHOME and conflicts with CASPER
+% pass in our python env. Note, this may conflict with Vitis
 disp('Launching jasper flow middleware');
-% rv = system([jasper_python ' -m' modelpath ' -c' builddir ' --skipyb --skipfe --skipbe']);
-rv = system(['python ' jasper_python ' -m' modelpath ' -c' builddir '']);
+rv = system(['python ' '-E ' jasper_python ' -m' modelpath ' -c' builddir '']);
 
 if rv ~= 0
     fprintf('ERROR: see %s/jasper.log for details\n', builddir);
     return;
 end
 
-disp('Launching System Generator compile');
+disp('Launching hardware compile');
 update_model = 0;
-xsg_result = start_sysgen_compile(modelpath, builddir, update_model);
-if xsg_result ~= 0
-    error('XSG generation failed!')
+
+compile_result = start_vmc_compile(modelpath, builddir, update_model);
+if compile_result ~= 0
+    error('Hardware generation failed!')
 end
 
 % figure out what the version of python being used by the toolflow is
@@ -83,11 +74,11 @@ end
 % if vivado is to be used
 build_cmd = '';
 if strcmp(getenv('JASPER_BACKEND'), 'vivado')
-    build_cmd = [python_path ' ' jasper_python ' -m ' modelpath ' --middleware --backend --software'];
+    build_cmd = [python_path ' -E ' jasper_python ' -m ' modelpath ' --middleware --backend --software'];
 elseif strcmp(getenv('JASPER_BACKEND'), 'vitis')
-    build_cmd = [python_path ' ' jasper_python ' -m ' modelpath ' --middleware --backend --software --vitis'];
+    build_cmd = [python_path ' -E ' jasper_python ' -m ' modelpath ' --middleware --backend --software --vitis'];
 elseif strcmp(getenv('JASPER_BACKEND'), 'ise')
-    build_cmd = [python_path ' ' jasper_python ' -m ' modelpath ' --middleware --backend --software --be ise'];
+    build_cmd = [python_path ' -E ' jasper_python ' -m ' modelpath ' --middleware --backend --software --be ise'];
 end
 
 disp('************************************');
