@@ -679,7 +679,16 @@
             "t230_clk_dist",
             "t231_has_dac_clk",
             "t231_dac_clk_src",
-            "t231_clk_dist"
+            "t231_clk_dist",
+            "t228_DT_dac0_datapath_mode",
+            "t228_DT_dac1_datapath_mode",
+            "t229_DT_dac0_datapath_mode",
+            "t229_DT_dac1_datapath_mode",
+            "t230_DT_dac0_datapath_mode",
+            "t230_DT_dac1_datapath_mode",
+            "t231_DT_dac0_datapath_mode",
+            "t231_DT_dac1_datapath_mode",
+            "ADCRTS"
         ],
         "values": [
             "rfdc",
@@ -1360,7 +1369,16 @@
             "Input Refclk",
             "off",
             "230",
-            "None"
+            "None",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "DUC 0 to Fs/2",
+            "off"
         ]
     },
     "evaluate": [

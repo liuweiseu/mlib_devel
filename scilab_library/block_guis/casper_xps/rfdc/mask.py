@@ -241,6 +241,15 @@ class RFDCOperations(object):
     def _setup_widgets(self):
         """ranges/decimals that rfdc_ui.py leaves at the Qt defaults
         (2 decimals, max 99.99 / 3932.16)."""
+        # 'Enable ADC Real-time Ports' (ADCRTS) of the MATLAB mask, which
+        # rfdc_ui.py predates: next to the 'Parameters' title. On adds an
+        # adc<T>_rts_out / adc<T>_rts_in port pair per enabled ADC tile
+        # (scilab_blocks/casper_xps/rfdc.sci, xps_frontend/rfdc.py).
+        self.adc_rts = QCheckBox('Enable ADC Real-time Ports', parent=self.ui.scrollAreaWidgetContents)
+        self.adc_rts.setObjectName('ADCRTS')
+        self.adc_rts.setToolTip('One adc<T>_rts_out (status) and adc<T>_rts_in (control) bus port '
+                                'per enabled ADC tile')
+        self.adc_rts.setGeometry(self.ui.label.geometry().right() + 20, 58, 260, 22)
         for tile in ADC_TILES + DAC_TILES:
             w = self._tile_w(tile, 'sample_rate')
             w.setDecimals(3)
@@ -606,6 +615,7 @@ class RFDCOperations(object):
             self.update_clkout(tile, initial=True)
             self.apply_rules(tile)
         self.enable_mts_opt()
+        self._set_check(self.adc_rts, str(p.get('ADCRTS', 'off')) == 'on')
         for tile in ADC_TILES + DAC_TILES:
             self.render_tile(tile)
 
@@ -669,6 +679,7 @@ class RFDCOperations(object):
             kind, tile, DQ, a = key
             for k, v in s.items():
                 p[f't{tile}_{DQ}_{kind}{a}_{k}'] = v
+        p['ADCRTS'] = 'on' if self.adc_rts.isChecked() else 'off'
         with open(self.target_config, 'w', encoding='utf-8') as f:
             json.dump(config, f, ensure_ascii=False, indent=4)
 

@@ -32,7 +32,14 @@ written:
   with dir 'in' / 'out' seen from the yellow block. That dsp block, named
   <yellow block>_if, is put between the yellow block and the dsp blocks
   linked to it: its ports are <port> on the dsp side and yb_<port> on the
-  yellow block side.
+  yellow block side. When the two sides differ (e.g. the rfdc's real-time
+  status bus ports on the Xcos block vs. one 1-bit signal each on the
+  jasper yellow block), the spec also has
+     'yb_ports': [(port, dir, width), ...]
+  and the interface then has yb_<port> for these instead. dsp_interface
+  may return None when the block needs no interface. The interface is only
+  added when a dsp block links to one of its ports, unless the spec has
+  'always': True (e.g. so that yellow block inputs are driven, by 0).
 
 Everything added here is marked with 'embedded_in', so expanding a
 jasper.json twice gives the same result.
@@ -132,10 +139,19 @@ def _insert_dsp_interfaces(model_info, projname):
         if cls is None or not hasattr(cls, 'dsp_interface'):
             continue
         spec = cls.dsp_interface(dict(cfg))
+        if not spec:
+            continue
         yname = cfg['name']
         ifname = yname + '_if'
         prefix = '%s_%s_' % (projname, yname)
         ports = {p: (d, w, i + 1) for i, (p, d, w) in enumerate(spec['ports'])}
+        # yellow block side: the same ports, or spec['yb_ports'] (port ids
+        # after the dsp-side ones, so the interface's ids stay unique)
+        if 'yb_ports' in spec:
+            yb_ports = {p: (d, w, len(spec['ports']) + i + 1)
+                        for i, (p, d, w) in enumerate(spec['yb_ports'])}
+        else:
+            yb_ports = ports
         # ports that also connect to yellow blocks stay as they are
         for link in model_info['link_info']:
             if link['link_type'] == 'xps_xps':
@@ -143,6 +159,7 @@ def _insert_dsp_interfaces(model_info, projname):
                                  (link['dst_blk_name'], link['dst_port_name'])):
                     if blk == yname and sig.startswith(prefix):
                         ports.pop(sig[len(prefix):], None)
+                        yb_ports.pop(sig[len(prefix):], None)
         new_links = []
         used = False
         for link in model_info['link_info']:
@@ -167,10 +184,10 @@ def _insert_dsp_interfaces(model_info, projname):
                     used = True
                     continue
             new_links.append(link)
-        if not used:
+        if not used and not spec.get('always'):
             continue
         # the interface connects to every remaining port of the yellow block
-        for port, (direction, width, pid) in ports.items():
+        for port, (direction, width, pid) in yb_ports.items():
             ysig = _xps_port_name(projname, yname, port)
             isig = _xps_port_name(projname, ifname, 'yb_' + port)
             if direction == 'in':

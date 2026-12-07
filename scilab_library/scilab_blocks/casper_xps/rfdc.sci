@@ -219,6 +219,55 @@ function [x] = rfdc_update_ports(obj, bconfigfn)
     end
 
     // ---------------------------------------------------------------
+    // ADC real-time status ports (ADCRTS), as xps_library/add_rts_ports.m:
+    // one pair per ADC tile with enabled slices, after the ADC data ports
+    //   adc<T>_rts_out  output, one bit per status signal
+    //   adc<T>_rts_in   input,  one bit per control signal
+    // RFSoC gen 3, as block_guis/casper_xps/rfdc/mask.py: per enabled
+    // slice 6 outputs (over_range, over_threshold1/2, over_voltage,
+    // cm_over/under_voltage) and 3 inputs (pl_event, clear_or, clear_ov),
+    // plus sync_out / sysref_gate when ADC multi-tile sync is on.
+    // The signal lists and their bus order are in xps_frontend/rfdc.py,
+    // which also connects the bits to the rfdc yellow block.
+    // ---------------------------------------------------------------
+    if isfield(p, 'ADCRTS') then
+        if p('ADCRTS') == 'on' then
+            mts = 0;
+            if p('t224_enable_mts') == 'on' then
+                mts = 1;
+            end
+            for ti = 1:4
+                tile = ADC_TILES(ti);
+                if p(sprintf('Tile%d_enable', tile)) == 'on' then
+                    // same architecture inference as the ADC ports above
+                    nslices = 0;
+                    for a = 0:1
+                        if p(sprintf('t%d_DT_adc%d_enable', tile, a)) == 'on' then
+                            nslices = nslices + 1;
+                        end
+                    end
+                    if nslices == 0 then
+                        for a = 0:3
+                            if p(sprintf('t%d_QT_adc%d_enable', tile, a)) == 'on' then
+                                nslices = nslices + 1;
+                            end
+                        end
+                    end
+                    if nslices > 0 then
+                        nport = nport + 1;
+                        out_label = [out_label, sprintf('adc%d_rts_out', tile - 224)];
+                        in_label = [in_label, sprintf('adc%d_rts_in', tile - 224)];
+                        out = [out, nport];
+                        out2 = [out2, 6 * nslices + mts];
+                        in = [in, nport];
+                        in2 = [in2, 3 * nslices + mts];
+                    end
+                end
+            end
+        end
+    end
+
+    // ---------------------------------------------------------------
     // DAC tiles
     // ---------------------------------------------------------------
     for ti = 1:4
